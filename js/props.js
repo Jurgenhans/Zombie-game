@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { settings } from './config.js';
 import { canvasTex, hashXZ, lambert, mkRng, renderer, rnd, rr, shade } from './core.js';
 import { addLampHead, finalizeLamps } from './lamps.js';
-import { MAP, addBox, boxes, groundH, mapRoot } from './mapdata.js';
+import { MAP, addBox, boxes, cars, groundH, mapRoot } from './mapdata.js';
 
 
 /* ============================================================
@@ -406,7 +406,7 @@ export function buildStreetProps() {
   const headM = new THREE.MeshBasicMaterial({ color: 0xf1e7b0 }), tailM = new THREE.MeshBasicMaterial({ color: 0x8a1212 }), plateM = lambert(0xc9c4a0);
   const burntM = lambert(0x161412), burntRoof = lambert(0x24211e);
   function makeCar() {
-    const burned = rnd() < 0.15, g = new THREE.Group();
+    const burned = rnd() < 0.15, g = new THREE.Group(); g.userData.burned = burned;
     const body = burned ? burntM : carMat({ color: carColors[(rnd() * carColors.length) | 0], map: dirt, metalness: 0.45, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.06 });
     const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
     add(carBodyG, body, 0, 0, 0);
@@ -439,6 +439,7 @@ export function buildStreetProps() {
     g.rotation.y = (vertical ? Math.PI / 2 : 0) + (rnd() < 0.5 ? Math.PI : 0) + rr(-0.06, 0.06);
     mapRoot.add(g);
     vertical ? addBox(x, z, 1.9, 4.5, 1.5) : addBox(x, z, 4.5, 1.9, 1.5);
+    cars.push({ g, box: boxes[boxes.length - 1], burned: !!g.userData.burned });
   }
   // Betonbarrieren & Straßenlaternen
   const barG = jerseyAssets(0).geo; // Jersey-Profil (Länge 2,4 · Breite 0,6 · Höhe 0,9 – wie die alte Box)

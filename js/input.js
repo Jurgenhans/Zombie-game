@@ -3,6 +3,7 @@ import { $, canvas, clamp } from './core.js';
 import { gameRunning } from './flow.js';
 import { S, player } from './state.js';
 import { buyAmmo } from './pickups.js';
+import { toggleCar } from './vehicle.js';
 import { nextWeapon, selectWeapon, startReload } from './weapons.js';
 
 /* ---------------- Input ---------------- */
@@ -20,7 +21,7 @@ export function joyUpdate(x, y) {
 }
 export function joyReset() { joy.id = null; input.mx = input.mz = 0; input.sprintAuto = false; joyKnob.style.transform = 'translate(0,0)'; joyBase.classList.add('idle'); joyBase.style.left = joyBase.style.top = joyBase.style.bottom = ''; }
 window.addEventListener('pointerdown', (e) => {
-  if (e.target.closest && e.target.closest('.btn, #btnBuy')) return;
+  if (e.target.closest && e.target.closest('.btn, #btnBuy, #btnCar')) return;
   if (!gameRunning() || e.pointerType === 'mouse') return;
   if (e.clientX < window.innerWidth * 0.4 && joy.id === null) {
     joy.id = e.pointerId; joy.cx = e.clientX; joy.cy = e.clientY; joyBase.classList.remove('idle'); joyBase.style.left = (joy.cx - 75) + 'px'; joyBase.style.top = (joy.cy - 75) + 'px'; joyBase.style.bottom = 'auto'; joyUpdate(e.clientX, e.clientY);
@@ -47,11 +48,12 @@ bindBtn('btnJump', () => { input.jump = true; }, () => { input.jump = false; });
 bindBtn('btnReload', () => startReload());
 bindBtn('btnSwap', () => nextWeapon());
 $('btnBuy').addEventListener('click', () => buyAmmo());
+$('btnCar').addEventListener('click', () => toggleCar());
 bindBtn('btnSprint', () => { input.sprint = !input.sprint; $('btnSprint').classList.toggle('on', input.sprint); });
 // Desktop
 window.addEventListener('keydown', (e) => {
   input.keys[e.code] = true;
-  if (e.code === 'KeyR') startReload(); if (e.code === 'KeyQ') nextWeapon(); if (e.code === 'KeyE') buyAmmo();
+  if (e.code === 'KeyR') startReload(); if (e.code === 'KeyQ') nextWeapon(); if (e.code === 'KeyE') buyAmmo(); if (e.code === 'KeyF') toggleCar();
   if (e.code >= 'Digit1' && e.code <= 'Digit5') selectWeapon(+e.code.slice(5) - 1);
 });
 window.addEventListener('keyup', (e) => (input.keys[e.code] = false));

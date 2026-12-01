@@ -6,6 +6,7 @@ import { updateEffects } from './effects.js';
 import { clearGore, updateGore } from './gore.js';
 import { sky, stars } from './environment.js';
 import { toast, updateHUD } from './hud.js';
+import { exitVehicle, updateVehicle, updateVehicleUI } from './vehicle.js';
 import { input } from './input.js';
 import { updateLamps } from './lamps.js';
 import { MAPS, boxes, mapId } from './mapdata.js';
@@ -22,6 +23,7 @@ import { alive, randomSpawn, spawnZombie, updateAudible, updateZombie, waves, zo
 
 export const gameRunning = () => S.running && !player.dead && !S.paused;
 export function resetGame() {
+  exitVehicle(true);
   zombies.forEach((z) => { scene.remove(z.root); releaseZombie(z); }); zombies.length = 0; clearGore();
   Object.assign(player, { hp: CONFIG.playerMaxHp, kills: 0, dead: false, vy: 0, reloading: false, fireCd: 0, yaw: 0, pitch: 0, recoilKick: 0, swapT: 0, gold: 0, lives: 0, inv: false, owned: [true, true, true, true, false] });
   player.pos.set(0, 0, 8); player.ammo = WEAPONS.map((w) => ({ mag: w.mag, reserve: w.reserve }));
@@ -63,7 +65,8 @@ export function update(dt) {
   const len = Math.hypot(mx, mz), mag = Math.min(1, len); if (len > 1) { mx /= len; mz /= len; }
   const sprint = (input.sprint || k.ShiftLeft || input.sprintAuto) && mz < 0.2 && mag > 0.3;
   const speed = (sprint ? CONFIG.sprintSpeed : CONFIG.walkSpeed) * (player.reloading ? 0.85 : 1) * mag;
-  if (!player.dead) {
+  if (player.vehicle && !player.dead) updateVehicle(dt, mx, mz);
+  else if (!player.dead) {
     const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
     const wx = (mx * cy + mz * sy), wz = (-mx * sy + mz * cy);
     const tvx = wx * speed, tvz = wz * speed, acc = player.onGround ? 14 : 4;
@@ -101,7 +104,7 @@ export function update(dt) {
   updateAudible(dt);
   for (const z of zombies) updateZombie(z, dt);
   for (let i = zombies.length - 1; i >= 0; i--) if (zombies[i].gone) zombies.splice(i, 1);
-  waves.update(dt); updatePickups(dt);
+  waves.update(dt); updatePickups(dt); if (player.dead && player.vehicle) exitVehicle(true); updateVehicleUI();
   $('remaining').textContent = alive() + (CONFIG.wavesEnabled ? waves.queue.length : 0);
   updateArrow();
 }
