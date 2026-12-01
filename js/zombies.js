@@ -37,7 +37,7 @@ export function spawnZombie(x, z, opts = {}) {
     speed: (runner ? rr(3.2, 4.2) : rr(1.1, 2.0)) * (opts.speedMul || 1), dmg: opts.dmg || 12, atkCd: 0, stun: 0, headY: ((src && src.userData.headY) || 1.62) * sc,
     wander: new THREE.Vector3(x, 0, z), phase: rnd() * 6, stuckT: 0, lastP: new THREE.Vector3(x, 0, z), side: 0, dieT: 0, fall: rnd() < 0.5 ? -1 : 1, groanT: rr(3, 9),
     target: null, runner, gen,
-    lost: {}, legMul: 1, atkMul: 1, crawl: false, limbHp: { head: 45 * hp / 100, armL: 34 * hp / 100, armR: 34 * hp / 100, legL: 48 * hp / 100, legR: 48 * hp / 100 }, // Trefferpunkte der abschießbaren Körperteile
+    downT: 0, downK: 0, lost: {}, legMul: 1, atkMul: 1, crawl: false, limbHp: { head: 45 * hp / 100, armL: 34 * hp / 100, armR: 34 * hp / 100, legL: 48 * hp / 100, legR: 48 * hp / 100 }, // Trefferpunkte der abschießbaren Körperteile
   };
   if (gen) { gen.userData.refs++; zb.meshes = meshList(root); zb.geos0 = zb.meshes.map((m) => m.geometry); zb.lod = 0; zb.lodT = 0; }
   root.position.copy(zb.pos); scene.add(root); applyShaderTo(root); zombies.push(zb); return zb;
@@ -107,6 +107,10 @@ export function updateZombie(z, dt) {
     return;
   }
   if (z.state === 'dead') { z.deadT += dt; if (z.deadT > 12) { z.root.position.y -= dt * 0.15; if (z.deadT > 18) { scene.remove(z.root); releaseZombie(z); z.gone = true; } } return; }
+  if (z.downT > 0 || z.downK > 0) { // vom Auto umgestoßen: liegt kurz am Boden, steht dann wieder auf
+    z.downT -= dt; z.downK = clamp(z.downK + (z.downT > 0 ? dt / 0.3 : -dt / 0.6), 0, 1);
+    z.root.position.set(z.pos.x, z.pos.y + 0.05 * z.downK, z.pos.z); z.root.rotation.set(-z.fall * z.downK * Math.PI / 2, z.yaw, 0); return;
+  }
   if (player.dead) z.state = 'wander';
   if (z.stun > 0) { z.stun -= dt; return; }
   z.atkCd -= dt; z.groanT -= dt;

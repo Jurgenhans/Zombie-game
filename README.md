@@ -51,4 +51,4 @@ Vor etwa jedem dritten Eingang der begehbaren Häuser stehen Festival-Absperrgit
 Alle 5 Wellen gibt es +1 Respawn (Welle 5 = 1, Welle 10 = 2 …). Bei Tod geht es mit vollen Leben am Start weiter (3 s unverwundbar).
 
 ## Fahrzeuge
-Autos (außer Wracks) sind fahrbar: Button EINSTEIGEN / Taste F. Stick = Gas/Lenken (W/A/S/D). Ab ca. 14 km/h werden Zombies überfahren (`js/vehicle.js`).
+Autos (außer Wracks) sind fahrbar: Button EINSTEIGEN / Taste F. Stick = Gas/Lenken (W/A/S/D). Ab 3 km/h fallen Zombies um und stehen wieder auf, ab 10 km/h werden sie überfahren (`js/vehicle.js`).

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { $, clamp } from './core.js';
+import { emit } from './effects.js';
 import { toast } from './hud.js';
 import { cars, groundH } from './mapdata.js';
 import { resolveCircle } from './physics.js';
@@ -57,8 +58,9 @@ export function updateVehicle(dt, mx, mz) {
     if (z.state === 'dead' || z.state === 'dying') continue;
     const dx = z.pos.x - c.x, dz = z.pos.z - c.z, al = dx * fx + dz * fz, sd = dx * lx + dz * lz;
     if (Math.abs(al) > 2.5 || Math.abs(sd) > 1.25) continue;
-    if (Math.abs(v) > 4) { _hit.set(z.pos.x, z.pos.y + 1, z.pos.z); _dir.set(fx * Math.sign(v), 0.3, fz * Math.sign(v)); damageZombie(z, 9999, false, _dir, _hit, null); c.v *= 0.985; player.shake = Math.max(player.shake, 0.5); }
-    else { z.pos.x += lx * Math.sign(sd || 1) * -dt * 2; z.stun = 0.4; } // langsam: nur wegschieben
+    const kmh = Math.abs(v) * 3.6;
+    if (kmh >= 10) { _hit.set(z.pos.x, z.pos.y + 1, z.pos.z); _dir.set(fx * Math.sign(v), 0.3, fz * Math.sign(v)); damageZombie(z, 9999, false, _dir, _hit, null); c.v *= 0.985; player.shake = Math.max(player.shake, 0.5); }
+    else if (kmh >= 3) { if (z.downT <= 0) { _hit.set(z.pos.x, z.pos.y + 0.8, z.pos.z); emit(_hit, 6, 'blood', 2, 0.05, 9); z.state = z.state === 'wander' ? 'chase' : z.state; } z.downT = Math.max(z.downT, 2.5); } // 3–10 km/h: umgestoßen, steht danach wieder auf
   }
 }
 export function updateVehicleUI() {
