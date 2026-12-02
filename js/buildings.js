@@ -3,7 +3,7 @@ import { settings } from './config.js';
 import { canvasTex, hashXZ, lambert, mkRng, renderer, rnd, rr } from './core.js';
 import { addFenceLine } from './fences.js';
 import { radialTex } from './lamps.js';
-import { boxes, interiorSpots, mapRoot, upBoxes } from './mapdata.js';
+import { boxes, interiorSpots, mapRoot, stairHouses, upBoxes } from './mapdata.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { crateMats } from './props.js';
 import { phongCache } from './shader.js';
@@ -314,6 +314,12 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
     const closed = (dz) => dz === az; // zugemauerter Eingang
     doors.forEach(([px, pz, ax, dz]) => { if (cr() < 0.5) { const k = (cr() * 99) | 0; if (!closed(dz)) addCanopy(px, pz, ax, dz, k); } });
     const fr = mkRng(hashXZ(cx, cz) + 123); doors.forEach(([px, pz, ax, dz]) => { if (fr() < 0.35) { if (!closed(dz)) addFenceLine(px, pz, ax, dz, fr); else { fr(); fr(); fr(); } } }); } // Absperrgitter vor manchen Eingängen
+  { // Zombie-Navigation: Eingaenge (aussen, innen, Mitte) der drei offenen Seiten
+    const ctr = { x: cx, z: cz }, door = (px, pz, ox, oz) => [{ x: px + ox * 1.8, z: pz + oz * 1.8 }, { x: px - ox * 2.0, z: pz - oz * 2.0 }, ctr];
+    const entries = [door(cx - hw, cz, -1, 0), door(cx + hw, cz, 1, 0)];
+    if (az > 0) entries.push(door(cx, cz - hd, 0, -1)); else entries.push(door(cx, cz + hd, 0, 1));
+    stairHouses.push({ cx, cz, hw, hd, nF, arm: sg.arm, nav: sg.nav, entries });
+  }
   interiorSpots.push({ x: cx, z: cz });
   if (rnd() < 0.5) interiorSpots.push({ x: cx + (rnd() < 0.5 ? -1 : 1) * 3.2, z: cz + 0.0 });
   if (rnd() < 0.5) { const a = new THREE.Mesh(new THREE.BoxGeometry(w * .3, 2, d * .3), roofMat); a.position.set(cx + rr(-w / 4, w / 4), h + 1, cz + rr(-d / 4, d / 4)); mapRoot.add(a); }

@@ -24,7 +24,7 @@ Zombies kommen aus dem eingebauten Generator 2 (`zombiegen.js`, 300 Varianten, z
 | `core.js` | Renderer, Szene, Kamera, Zufall, Hilfsfunktionen |
 | `state.js` | `player` und geteilter Spielzustand `S` |
 | `mapdata.js`, `world.js` | Karten, Boden, Bordstein, Stadt aufbauen |
-| `buildings.js`, `stairs.js` | Fassaden, begehbare Häuser mit Etagen, Neon-Vordächer; Treppenhaus-Geometrie |
+| `buildings.js`, `stairs.js`, `stairnav.js` | Fassaden, begehbare Häuser mit Etagen, Neon-Vordächer; Treppenhaus-Geometrie |
 | `props.js`, `lamps.js`, `backdrop.js` | Autos, Kisten, Fässer, Bäume, Laternen, Randkulisse |
 | `physics.js` | Kollision (Erdgeschoss `boxes`, Obergeschosse `upBoxes`) und Strahlen |
 | `audio.js`, `effects.js` | Sounds, Partikel, Einschusslöcher |
@@ -48,7 +48,7 @@ Ab 10 m werden Zombies mit 50 % der Dreiecke gezeichnet, ab 20 m mit 10 % (`js/l
 Vor etwa jedem dritten Eingang der begehbaren Häuser stehen Festival-Absperrgitter (3 Module à 2,2 m, `js/fences.js`, mit Kollision).
 
 ## Treppenhaus & Etagen
-Jedes begehbare Haus behält seinen Grundriss (Kreuzflur + vier Räume, Gebäudegröße unverändert). Einer der beiden Flurarme (Nord oder Süd) ist das Treppenhaus; sein Außeneingang ist zugemauert, die anderen drei Eingänge bleiben. Die Treppe ist ein Wendellauf mit Halbpodest: 4 Stufen nach außen, Podest, 5 Stufen zurück zum Kreuzflur (Stufenhöhe 0,31 m, der Spieler steigt bis 0,35 m automatisch). So beginnt und endet jede Etage direkt am Kreuzflur. Darüber liegen echte, begehbare Etagen (3–8, je nach Hausgröße) mit gleichem Grundriss, Putz- und Parkett-Texturen wie im Erdgeschoss; auf der obersten Etage sichert ein Geländer das Treppenloch. Zombies können keine Treppen steigen. Die Obergeschoss-Kollision liegt in `upBoxes` (nur Spieler und Schüsse prüfen sie), die Innenräume sind pro Haus zu wenigen Meshes verschmolzen. Geometrie: `js/stairs.js`.
+Jedes begehbare Haus behält seinen Grundriss (Kreuzflur + vier Räume, Gebäudegröße unverändert). Einer der beiden Flurarme (Nord oder Süd) ist das Treppenhaus; sein Außeneingang ist zugemauert, die anderen drei Eingänge bleiben. Die Treppe ist ein Wendellauf mit Halbpodest: 4 Stufen nach außen, Podest, 5 Stufen zurück zum Kreuzflur (Stufenhöhe 0,31 m, der Spieler steigt bis 0,35 m automatisch). So beginnt und endet jede Etage direkt am Kreuzflur. Darüber liegen echte, begehbare Etagen (3–8, je nach Hausgröße) mit gleichem Grundriss, Putz- und Parkett-Texturen wie im Erdgeschoss; auf der obersten Etage sichert ein Geländer das Treppenloch. Zombies im Haus folgen dem Spieler die Treppe hoch und runter (Wegpunkte in `js/stairnav.js`, auf der Treppe langsamer, Kriecher steigen nicht); Zombies draußen laufen durch einen offenen Eingang hinein, wenn der Spieler oben ist. Die Obergeschoss-Kollision liegt in `upBoxes` (nur Spieler und Schüsse prüfen sie), die Innenräume sind pro Haus zu wenigen Meshes verschmolzen. Geometrie: `js/stairs.js`.
 
 ## Respawns
 Alle 5 Wellen gibt es +1 Respawn (Welle 5 = 1, Welle 10 = 2 …). Bei Tod geht es mit vollen Leben am Start weiter (3 s unverwundbar).

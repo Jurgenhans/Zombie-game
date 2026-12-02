@@ -44,7 +44,13 @@ export function stairGeom({ cx, cz, az, ux, RD, L, nF }) {
   // oberste Etage: Lauf endet, Loch ueber Bahn A bleibt -> Gelaender
   const yT = (nF - 1) * H;
   for (const r of [rect(-RD, 0, VH - ST.RT, VH), rect(-RT, 0, VH, vB - HM)]) rails.push({ ...r, f: nF - 1, y0: yT, top: yT + RAIL });
-  return { solids, holes, rails, P, vA, vB };
+  // Wegpunkte fuer Zombies (Bahnmitten u = +-0,65), gelten fuer jede Etage gleich
+  const pt = (u, v) => ({ x: cx + ux * u, z: cz + az * (RD + v) });
+  const nav = {
+    up: [pt(-0.65, -0.2), pt(-0.65, 2.0), pt(-0.65, P + 0.5), pt(0.65, P + 0.5), pt(0.65, P - 0.5), pt(0.65, P - 1.1), pt(0.65, vB - 0.5), pt(0.65, 0.6)],
+    down: [pt(0.65, 0.6), pt(0.65, vB - 0.3), pt(0.65, P - 1.1), pt(0.65, P - 0.5), pt(0.65, P + 0.5), pt(-0.65, P + 0.5), pt(-0.65, 2.0), pt(-0.65, 1.0), pt(-0.65, -0.2), pt(0, -0.8)],
+  };
+  return { solids, holes, rails, P, vA, vB, nav, arm: rect(-RD - 0.2, RD + 0.2, -0.6, L) };
 }
 
 // Deckenplatte (Rechteck i) minus Loecher -> Teilplatten (Gitterzellen)

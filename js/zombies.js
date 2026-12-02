@@ -7,10 +7,11 @@ import { emit } from './effects.js';
 import { severPart } from './gore.js';
 import { update } from './flow.js';
 import { hurtPlayer, toast, updateHUD } from './hud.js';
-import { HALF, boxes, groundH } from './mapdata.js';
+import { HALF, boxes, groundH, stairHouses } from './mapdata.js';
 import { ZOMBIE_SPEC, buildHumanoid, getVariant, limb, meshList, models, releaseZombie, updateLod } from './models.js';
 import { setPaused } from './options.js';
-import { resolveCircle } from './physics.js';
+import { resolveCircle, supportY } from './physics.js';
+import { houseAt, stairNav } from './stairnav.js';
 import { applyShaderTo } from './shader.js';
 import { S, player } from './state.js';
 
@@ -97,11 +98,12 @@ export function zAudio(z) { // Lautstärke/Richtung für Treffer- und Sterbeger�
 }
 export function updateZombie(z, dt) {
   const pp = player.pos; const dx = pp.x - z.pos.x, dz = pp.z - z.pos.z; const dist = Math.hypot(dx, dz);
+  const hz = stairHouses.length ? houseAt(stairHouses, z.pos.x, z.pos.z) : null; // Haus mit Treppe: hier folgen Zombies dem Spieler die Etagen hoch/runter
   if (z.gen && (z.lodT -= dt) <= 0) { z.lodT = 0.3 + rnd() * 0.2; updateLod(z, dist); } // Detailstufe nach Entfernung
   z.t += dt; z.phase += dt * (z.state === 'chase' ? z.speed * 2.2 : 3);
   if (z.state === 'dying') {
     z.dieT += dt; const k = Math.min(1, z.dieT / 0.9), e = 1 - (1 - k) * (1 - k);
-    z.root.rotation.x = -z.fall * e * Math.PI / 2; z.root.position.y = 0.05 * e;
+    z.root.rotation.x = -z.fall * e * Math.PI / 2; z.root.position.y = (z.vis !== undefined ? z.vis : 0) + 0.05 * e;
     if (z.parts) { z.parts.armL.rotation.x = -2 * e; z.parts.armR.rotation.x = -2.2 * e; z.parts.legL.rotation.x = 0.4 * e; z.parts.legR.rotation.x = -0.3 * e; z.parts.head.rotation.x = -z.fall * 0.5 * e; }
     if (k >= 1) { z.state = 'dead'; z.deadT = 0; }
     return;
@@ -123,11 +125,13 @@ export function updateZombie(z, dt) {
   if (z.state === 'chase' || z.state === 'attack') {
     tx = pp.x; tz = pp.z; spd = z.speed * z.legMul;
     z.state = dist > 80 ? 'wander' : dist < 1.5 && Math.abs(pp.y - z.pos.y) < 1.8 ? 'attack' : 'chase';
+    if (z.state === 'chase' && !z.crawl && stairHouses.length) { const w = stairNav(stairHouses, z, pp); if (w) { tx = w.x; tz = w.z; } } // Treppe: erst zum Wegpunkt, nicht direkt (Wände/Decken)
   } else { tx = z.wander.x; tz = z.wander.z; spd = z.speed * 0.4 * z.legMul; }
   let ang = Math.atan2(tx - z.pos.x, tz - z.pos.z);
   if (z.side) { ang += z.side; z.sideT -= dt; if (z.sideT <= 0) z.side = 0; }
   // Drehung glätten
   let da = ang - z.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); z.yaw += clamp(da, -4 * dt, 4 * dt);
+  if (z.state === 'chase' && z.route) { if (z.route.dir !== 'enter' && hz) spd = Math.min(spd, 2.6); spd *= clamp(1 - Math.abs(da) / 1.5, 0.3, 1); } // Treppe/Eingang: langsamer, vor allem in Kurven (schmale Bahnen, sonst kreisen schnelle Zombies um den Wegpunkt)
   if (z.state !== 'attack') {
     z.pos.x += Math.sin(z.yaw) * spd * dt; z.pos.z += Math.cos(z.yaw) * spd * dt;
   } else if (z.atkCd <= 0) {
@@ -137,10 +141,11 @@ export function updateZombie(z, dt) {
   const stepIdx = Math.floor(z.phase / Math.PI); // Schritt bei jedem Beinwechsel – nur für die nächsten Zombies hörbar
   if (stepIdx !== z.stepIdx) { z.stepIdx = stepIdx; if (z.state !== 'attack' && audible.has(z)) { const a = audioOf(z, dist); SFX.step(a.vol, a.pan, z.runner); } }
   for (const o of zombies) { if (o === z || o.state === 'dead' || o.state === 'dying') continue; const ox = z.pos.x - o.pos.x, oz = z.pos.z - o.pos.z, d2 = ox * ox + oz * oz; if (d2 < 0.55 && d2 > 1e-6) { const d = Math.sqrt(d2); z.pos.x += ox / d * 0.5 * dt * 2; z.pos.z += oz / d * 0.5 * dt * 2; } }
-  resolveCircle(z.pos, 0.38, 0, 0.3);
+  if (hz) resolveCircle(z.pos, 0.38, z.pos.y, 0.35); else resolveCircle(z.pos, 0.38, 0, 0.3); // im Haus mit Treppe: wie der Spieler (Stufen bis 0,35 m, Obergeschosse)
   // Hängen geblieben? -> seitlich ausweichen
   z.stuckT += dt; if (z.stuckT > 0.5) { if (z.state === 'chase' && z.pos.distanceTo(z.lastP) < spd * 0.5 * 0.3) { z.side = (rnd() < 0.5 ? 1 : -1) * rr(1.0, 1.7); z.sideT = rr(0.8, 1.6); } z.lastP.copy(z.pos); z.stuckT = 0; }
-  z.pos.y = groundH(z.pos.x, z.pos.z); z.root.position.set(z.pos.x, z.pos.y, z.pos.z); z.root.rotation.set(0, z.yaw, 0);
+  if (hz) { z.pos.y = supportY(z.pos.x, z.pos.z, z.pos.y, 0.38, 0.35); z.vis = z.vis === undefined ? z.pos.y : z.vis + (z.pos.y - z.vis) * Math.min(1, 16 * dt); } else { z.pos.y = groundH(z.pos.x, z.pos.z); z.vis = z.pos.y; } // vis: weich angezeigte Höhe auf Stufen
+  z.root.position.set(z.pos.x, z.vis, z.pos.z); z.root.rotation.set(0, z.yaw, 0);
   if (z.crawl) z.root.position.y -= 0.72; else if (z.lost.legL !== z.lost.legR) z.root.rotation.z = z.lost.legL ? 0.16 : -0.16; // ohne Beine: Oberkörper am Boden; ein Bein: schief
   // Animation
   const sw = Math.sin(z.phase), amp = z.state === 'attack' ? 0.1 : (z.runner ? 0.9 : 0.55);
