@@ -145,12 +145,19 @@ export function interiorMats() {
     ceil: lambert(0x8d8a82), wood: lambert(0x6b4a2f), woodDark: lambert(0x3e2b1c), metal: lambert(0x56605e), paper: lambert(0xcfc8b0),
     fab: [lambert(0x5a3a3a), lambert(0x3a4a5a), lambert(0x4a5a3a)],
   };
+  const rep1 = (t) => { const c = t.clone(); c.wrapS = c.wrapT = THREE.RepeatWrapping; c.repeat.set(1, 1); c.needsUpdate = true; return c; };
+  _interiorMats.plasterUp = new THREE.MeshLambertMaterial({ map: rep1(plaster) });   // gleiche Texturen wie unten, UV in Metern skaliert
+  _interiorMats.floorUp = new THREE.MeshLambertMaterial({ map: rep1(floor) });
   return _interiorMats;
 }
 
 /* Obergeschoss-Inneres: alle Boxen eines Hauses werden zu EINEM Mesh mit Vertexfarben verschmolzen (ein Draw-Call pro Haus) */
 let _upMat = null;
 const upMat = () => _upMat || (_upMat = new THREE.MeshLambertMaterial({ vertexColors: true }));
+function scaleUV(g, w, h, d, tile) { // UV pro Fläche in Metern (tile = Meter pro Texturwiederholung)
+  const uv = g.attributes.uv, sz = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) { const i = f * 4 + v; uv.setXY(i, uv.getX(i) * sz[f][0] / tile, uv.getY(i) * sz[f][1] / tile); }
+}
 function paintBox(g, cols, k = 1) { // cols: eine Farbe oder [+x,-x,+y,-y,+z,-z]
   const c = new Float32Array(24 * 3), col = new THREE.Color();
   for (let f = 0; f < 6; f++) {
@@ -175,7 +182,7 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
   const sg = { sx: ssx, sz: ssz, xm: (six0 + six1) / 2, zn: ssz > 0 ? cz + RD + IT : cz - RD - IT };
   const lay = stairLayout(sg, nF);
   const PLASTER = 0xb3aa98, FLOORC = 0x5a4a3a, CEILC = 0x8d8a82, ROOFC = 0x3b3a38, STEPTOP = 0x9a7a52, STEPSIDE = 0x5a4630, RAILC = 0x56605e;
-  const parts = []; let cf = 0, mute = false, R = rnd; // cf = aktuelle Etage, R = Zufallsquelle (Erdgeschoss: globaler RNG wie bisher)
+  const parts = [], wallParts = [], floorParts = []; let cf = 0, mute = false, R = rnd; // cf = aktuelle Etage, R = Zufallsquelle (Erdgeschoss: globaler RNG wie bisher)
   const Rr = (a, b) => a + (b - a) * R();
   const segMat = (len, ht) => facadeMat(tex, Math.max(0.05, len / TILE_W), ht / TILE_H, 0, 0);
   const solid = (x0, x1, z0, z1, y0, y1, mat, collide = true) => { // Erdgeschoss-Wand (eigenes Mesh)
@@ -188,12 +195,18 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
   const ubox = (x0, x1, yb, yt, z0, z1, cols, c) => {
     if (x1 - x0 < 0.001 || z1 - z0 < 0.001 || yt - yb < 0.001) return;
     const g = new THREE.BoxGeometry(x1 - x0, yt - yb, z1 - z0); g.translate((x0 + x1) / 2, (yb + yt) / 2, (z0 + z1) / 2);
-    paintBox(g, cols, 0.94 + (hashXZ(x0 * 3.1 + yb, z0 * 2.3 + x1) % 100) / 1000); parts.push(g);
+    if (cols === 'wall') { scaleUV(g, x1 - x0, yt - yb, z1 - z0, 2.5); wallParts.push(g); }   // Putz-Textur
+    else { paintBox(g, cols, 0.94 + (hashXZ(x0 * 3.1 + yb, z0 * 2.3 + x1) % 100) / 1000); parts.push(g); }
     if (c) (c.y0 > 0 ? upBoxes : boxes).push({ x0, x1, z0, z1, top: c.top, y0: c.y0, walk: !!c.walk });
+  };
+  const fplane = (p, y) => { // Parkett-Textur auf der Deckenoberseite
+    const w = p.x1 - p.x0, dd = p.z1 - p.z0, g = new THREE.PlaneGeometry(w, dd); g.rotateX(-Math.PI / 2); g.translate((p.x0 + p.x1) / 2, y, (p.z0 + p.z1) / 2);
+    const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 2.2, uv.getY(i) * dd / 2.2);
+    floorParts.push(g);
   };
   const ext = (x0, x1, z0, z1, y0, y1) => solid(x0, x1, z0, z1, y0, y1, 'facade');
   const iwall = (x0, x1, z0, z1, y0, y1) => (cf === 0 ? solid(x0, x1, z0, z1, y0, y1, M.plaster)
-    : ubox(x0, x1, cf * H + y0, cf * H + y1, z0, z1, PLASTER, { top: cf * H + y1, y0: cf * H + y0 }));
+    : ubox(x0, x1, cf * H + y0, cf * H + y1, z0, z1, 'wall', { top: cf * H + y1, y0: cf * H + y0 }));
   // Wand entlang X (fester z-Bereich) bzw. Z mit optionaler Türöffnung (gc = Mitte, gw = Breite)
   const wallX = (put, xa, xb, za, zb, gc, gw, top) => {
     if (gc === null) return put(xa, xb, za, zb, 0, top);
@@ -291,9 +304,14 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
   const ix = { x0: cx - ihw, x1: cx + ihw, z0: cz - ihd, z1: cz + ihd };
   for (let f = 1; f <= nF; f++) {
     const y = f * H, roof = f === nF;
-    for (const p of slabPieces(ix, roof ? null : lay.holes[f])) ubox(p.x0, p.x1, y - ST.SLAB, y, p.z0, p.z1, [CEILC, CEILC, roof ? ROOFC : FLOORC, CEILC, CEILC, CEILC], { top: y, y0: y - ST.SLAB, walk: !roof });
+    for (const p of slabPieces(ix, roof ? null : lay.holes[f])) {
+      ubox(p.x0, p.x1, y - ST.SLAB, roof ? y : y - 0.01, p.z0, p.z1, [CEILC, CEILC, roof ? ROOFC : FLOORC, CEILC, CEILC, CEILC], { top: y, y0: y - ST.SLAB, walk: !roof });
+      if (!roof) fplane(p, y);
+    }
   }
   mapRoot.add(new THREE.Mesh(mergeGeometries(parts, false), upMat()));
+  if (wallParts.length) mapRoot.add(new THREE.Mesh(mergeGeometries(wallParts, false), M.plasterUp));
+  if (floorParts.length) mapRoot.add(new THREE.Mesh(mergeGeometries(floorParts, false), M.floorUp));
   { const cr = mkRng(hashXZ(cx, cz) + 77); // Vordaecher mit Neon-Reklame (eigener RNG)
     const doors = [[cx, cz - hd, 0, -1], [cx, cz + hd, 0, 1], [cx - hw, cz, -1, 0], [cx + hw, cz, 1, 0]];
     doors.forEach(([px, pz, ax, az]) => { if (cr() < 0.5) addCanopy(px, pz, ax, az, (cr() * 99) | 0); });
