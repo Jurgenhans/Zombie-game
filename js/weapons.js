@@ -4,7 +4,7 @@ import { WEAPONS } from './config.js';
 import { $, camera, lambert, rnd, rr } from './core.js';
 import { addDecal, addTracer, emit } from './effects.js';
 import { updateHUD } from './hud.js';
-import { boxes } from './mapdata.js';
+import { boxes, upBoxes } from './mapdata.js';
 import { gunMats, buildGunBody } from './gunmodels.js';
 import { PLAYER_SPEC } from './models.js';
 import { gunMat } from './props.js';
@@ -128,6 +128,7 @@ export function shoot() {
     // Welt
     let tWorld = w.range, wn = null;
     for (const b of boxes) { const h = rayBox(origin, _d, b, tWorld); if (h && h.t < tWorld) { tWorld = h.t; wn = h; } }
+    for (const b of upBoxes) { const h = rayBox(origin, _d, b, tWorld); if (h && h.t < tWorld) { tWorld = h.t; wn = h; } }
     if (_d.y < 0) { const tg = -origin.y / _d.y; if (tg > 0 && tg < tWorld) { tWorld = tg; wn = { nx: 0, ny: 1, nz: 0 }; } }
     // Zombies
     let best = null, tBest = tWorld, head = false;

@@ -6,14 +6,14 @@ import { settings } from './config.js';
 import { canvasTex, hashXZ, lambert, mkRng, renderer, resetSeed, rnd, rr } from './core.js';
 import { LAMP, applyLampNight } from './lamps.js';
 import { finalizeFences, resetFences } from './fences.js';
-import { HALF, MAP, SIDEWALK_H, addBox, cars, boxes, groundH, interiorSpots, mapRoot, setMap } from './mapdata.js';
+import { HALF, MAP, SIDEWALK_H, addBox, cars, boxes, groundH, interiorSpots, mapRoot, setMap, upBoxes } from './mapdata.js';
 import { CAR_MATS, addTree, buildStreetProps, crateMats, cratePostMat } from './props.js';
 import { applyShaderTo, phongCache } from './shader.js';
 import { alive } from './zombies.js';
 
 export function disposeMap() {
   mapRoot.traverse((o) => { if (o.geometry) o.geometry.dispose(); for (const m of (o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [])) { if (m.map) m.map.dispose(); m.dispose(); } });
-  mapRoot.clear(); cars.length = 0; resetFences(); boxes.length = 0; interiorSpots.length = 0; phongCache.clear(); FACADE.mats = []; FACADE.neon = []; FACADE.pools = []; FACADE.cache = {}; CAR_MATS.length = 0;
+  mapRoot.clear(); cars.length = 0; resetFences(); boxes.length = 0; upBoxes.length = 0; interiorSpots.length = 0; phongCache.clear(); FACADE.mats = []; FACADE.neon = []; FACADE.pools = []; FACADE.cache = {}; CAR_MATS.length = 0;
   Object.assign(LAMP, { list: [], alive: [], flick: [], lights: [], ready: false, pools: null, halos: null, haloCol: null });
 }
 export function loadMap(id) {
@@ -136,7 +136,7 @@ export function buildCity() {
     const m = new THREE.Mesh(new THREE.BoxGeometry(40, CH, 40), [curbMat, curbMat, top, curbMat, curbMat, curbMat]); m.position.set(bx, CH / 2, bz); mapRoot.add(m);
     boxes.push({ x0: bx - 20, x1: bx + 20, z0: bz - 20, z1: bz + 20, top: CH });
   }
-  const liftN = mapRoot.children.length, liftB = boxes.length;
+  const liftN = mapRoot.children.length, liftB = boxes.length, liftU = upBoxes.length;
   for (const bx of MAP.blocks) for (const bz of MAP.blocks) {
     for (let ix = 0; ix < 2; ix++) for (let iz = 0; iz < 2; iz++) {
       const cx = bx + (ix ? 10 : -10), cz = bz + (iz ? 10 : -10);
@@ -154,6 +154,7 @@ export function buildCity() {
   { // alles auf den Blöcken (Häuser, Bäume, Kisten) auf die Platte setzen
     const lift = new THREE.Group(); lift.position.y = CH; lift.add(...mapRoot.children.slice(liftN)); mapRoot.add(lift);
     for (let k = liftB; k < boxes.length; k++) { const b = boxes[k]; b.top += CH; if (b.y0) b.y0 += CH; }
+    for (let k = liftU; k < upBoxes.length; k++) { const b = upBoxes[k]; b.top += CH; b.y0 += CH; }
   }
   // Außenrand: ein paar Ruinen & Bäume
   for (let i = 0; i < MAP.ring; i++) {

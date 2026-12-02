@@ -9,7 +9,7 @@ import { toast, updateHUD } from './hud.js';
 import { exitVehicle, updateVehicle, updateVehicleUI } from './vehicle.js';
 import { input } from './input.js';
 import { updateLamps } from './lamps.js';
-import { MAPS, boxes, mapId } from './mapdata.js';
+import { MAPS, boxes, mapId, upBoxes } from './mapdata.js';
 import { releaseZombie } from './models.js';
 import { setPaused } from './options.js';
 import { _o, rayBox, raySphere, resolveCircle, supportY } from './physics.js';
@@ -121,6 +121,7 @@ export function aimingAtZombie(range) {
   }
   if (tz > range) return false;
   for (const b of boxes) { const h = rayBox(o, d, b, tz); if (h && h.t < tz) return false; }
+  for (const b of upBoxes) { const h = rayBox(o, d, b, tz); if (h && h.t < tz) return false; }
   return true;
 }
 $('btnAuto').addEventListener('click', () => { S.autoFire = !S.autoFire; $('btnAuto').classList.toggle('on', S.autoFire); toast(S.autoFire ? 'AUTO-FEUER AN' : 'AUTO-FEUER AUS'); });
