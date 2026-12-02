@@ -11,6 +11,7 @@ export let MAP = MAPS.big, HALF = MAP.size / 2, mapId = null;
 export const mapRoot = new THREE.Group(); scene.add(mapRoot);
 export const cars = []; // fahrbare Autos {g, box, burned}
 export const boxes = []; // Kollision: {x0,x1,z0,z1,top}
+export const upBoxes = []; // Kollision der Obergeschosse (y0 >= 3,2 m): nur Spieler + Schüsse prüfen sie, Zombies/Autos nie (bleiben schnell)
 export function addBox(cx, cz, w, d, top) { boxes.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, top }); }
 
 export const SIDEWALK_H = 0.15;
