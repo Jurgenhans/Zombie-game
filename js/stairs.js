@@ -1,54 +1,62 @@
-/* ---------------- Treppenhaus (reine Geometrie, ohne three.js -> auch in Node testbar) ----------------
-   Raum-lokale Koordinaten: u = quer (0 = Raummitte), v = Abstand von der Tuerwand (Flur-Seite) in den Raum hinein.
-   Drei Bahnen nebeneinander:  A (links) | C (Mitte, Gehweg von/zur Tuer) | B (rechts).
-   Treppe f verbindet Etage f mit Etage f+1:
-     f gerade   -> Bahn A, Stufe 1 an der Tuerwand, oben am Raumende (Podest)
-     f ungerade -> Bahn B, Stufe 1 am Podest, oben an der Tuerwand
-   So sieht jede Etage gleich aus: Tuer -> Bahn C -> Treppe hoch, oben wieder Tuer/Bahn C. */
+/* ---------------- Treppenhaus im Flurarm (reine Geometrie, ohne three.js -> auch in Node testbar) ----------------
+   Einer der beiden Flurarme (Nord oder Ssued) wird zum Treppenhaus, sein Aussen-Eingang ist zugemauert.
+   Arm-lokale Koordinaten: u = quer (-RD..RD, Armbreite 2,6 m), v = Laenge ab dem Kreuzflur (0) bis zur Aussenwand (L).
+   Zwei Bahnen: A (u<0) und B (u>0). Pro Etage ein "Wendel-Lauf" (Halbpodest bei halber Hoehe):
+     Bahn A: 4 Stufen vom Kreuzflur nach aussen  -> Podest (5. Stufenhoehe)
+     Podest quer ueber beide Bahnen
+     Bahn B: 5 Stufen zurueck zum Kreuzflur       -> naechste Etage (11. Stufenhoehe)
+   Jede Etage endet/beginnt also direkt am Kreuzflur und sieht gleich aus.
+   Stufen/Podeste sind duenne Platten (Unterseite = Oberkante - TH), damit der Lauf der naechsten Etage darueber Kopffreiheit laesst. */
 export const ST = {
-  H: 3.4,        // Etagenhoehe
-  NST: 10,       // Stufen pro Treppe (die 11. Hoehe ist der Boden der naechsten Etage)
-  RUN: 0.25,     // Tritttiefe
-  VS: 0.7,       // Abstand der ersten Stufe zur Tuerwand (Spielerkreis r=0,4 muss zwischen Wand und Stufe 2 passen)
-  LW: 1.1,       // Breite einer Treppenbahn
-  CW: 1.3,       // Breite des Gehwegs (= Tuerbreite)
-  HM: 0.05,      // Rand des Deckenlochs um die Treppe
-  SLAB: 0.2,     // Dicke der Geschossdecke
-  RAIL: 1.0,     // Gelaenderhoehe
-  RT: 0.06,      // Gelaenderdicke
+  H: 3.4,       // Etagenhoehe
+  NA: 4,        // Stufen Bahn A
+  NB: 5,        // Stufen Bahn B
+  RUN: 0.25,    // Tritttiefe
+  VS: 0.3,      // Abstand der ersten Stufe zum Kreuzflur
+  TH: 0.5,      // Plattendicke Stufen/Podeste
+  LAND: 1.1,    // Tiefe des Podests auf Bahn B
+  VH: 0.55,     // Decken-Loch Bahn A beginnt hier (Kopffreiheit ueber dem Podest)
+  HM: 0.05,     // Rand des Lochs Bahn B
+  SLAB: 0.2,    // Dicke der Geschossdecke
+  RAIL: 1.0,    // Gelaenderhoehe (nur oberste Etage)
+  RT: 0.06,
 };
-ST.RISE = ST.H / (ST.NST + 1);   // Stufenhoehe (< 0.35 = Steighoehe des Spielers)
-ST.LEN = ST.NST * ST.RUN;        // Laenge einer Treppe
+ST.R = ST.H / (ST.NA + ST.NB + 2);  // Stufenhoehe 0,309 m (< 0,35 = Steighoehe des Spielers)
 
-// g = { sx, sz, xm, zn }: Ecke des Treppenraums, Raummitte (x), Innenkante der Tuerwand (z)
-// -> { steps[], holes[f] (Loch in der Decke von Etage f), rails[] }
-export function stairLayout(g, nFloors) {
-  const { H, NST, RUN, VS, LW, CW, HM, RISE, LEN, RAIL, RT } = ST, { sz, xm, zn } = g;
+// p = { cx, cz, az (-1 Nord / +1 Sued), ux (+-1 spiegelt A/B), RD, L (Armlaenge), nF (Etagen) }
+export function stairGeom({ cx, cz, az, ux, RD, L, nF }) {
+  const { H, NA, NB, RUN, VS, TH, LAND, VH, HM, RAIL, RT, R } = ST;
   const rect = (u0, u1, v0, v1) => {
-    const za = zn + sz * v0, zb = zn + sz * v1;
-    return { x0: xm + u0, x1: xm + u1, z0: Math.min(za, zb), z1: Math.max(za, zb) };
+    const xa = cx + ux * u0, xb = cx + ux * u1, za = cz + az * (RD + v0), zb = cz + az * (RD + v1);
+    return { x0: Math.min(xa, xb), x1: Math.max(xa, xb), z0: Math.min(za, zb), z1: Math.max(za, zb) };
   };
-  const steps = [], holes = [], rails = [];
-  for (let f = 0; f < nFloors - 1; f++) {
-    const even = f % 2 === 0, u0 = even ? -CW / 2 - LW : CW / 2, u1 = even ? -CW / 2 : CW / 2 + LW;
-    for (let i = 1; i <= NST; i++) {
-      const v0 = even ? VS + (i - 1) * RUN : VS + (NST - i) * RUN;
-      steps.push({ f, i, ...rect(u0, u1, v0, v0 + RUN), y0: f * H, top: f * H + i * RISE });
-    }
-    const hu0 = u0 - HM, hu1 = u1 + HM;
-    holes[f + 1] = rect(hu0, hu1, VS, VS + LEN);
-    // Gelaender auf Etage f+1: Seite zum Gehweg + Aussenseite (Podest-Seite bleibt offen)
-    const cSide = even ? [hu1, hu1 + RT] : [hu0 - RT, hu0], oSide = even ? [hu0 - RT, hu0] : [hu1, hu1 + RT];
-    for (const [a, b] of [cSide, oSide]) rails.push({ f: f + 1, ...rect(a, b, VS, VS + LEN), y0: (f + 1) * H, top: (f + 1) * H + RAIL });
+  const P = L - LAND, vA = VS + NA * RUN, vB = P - NB * RUN;
+  const solids = [], holes = [], rails = [];
+  for (let f = 0; f < nF - 1; f++) {
+    const y = f * H;
+    const add = (r, top, kind) => solids.push({ ...r, f, kind, top, y0: Math.max(y, top - TH), walk: true });
+    for (let i = 1; i <= NA; i++) add(rect(-RD, 0, VS + (i - 1) * RUN, VS + i * RUN), y + i * R, 'step');
+    add(rect(-RD, 0, vA, L), y + (NA + 1) * R, 'land');
+    add(rect(0, RD, P, L), y + (NA + 1) * R, 'land');
+    for (let j = 1; j <= NB; j++) add(rect(0, RD, P - j * RUN, P - (j - 1) * RUN), y + (NA + 1 + j) * R, 'step');
+    holes[f + 1] = [rect(-RD, 0, VH, L), rect(0, RD, vB - HM, L)];
   }
-  return { steps, holes, rails, doorX: xm };
+  // oberste Etage: Lauf endet, Loch ueber Bahn A bleibt -> Gelaender
+  const yT = (nF - 1) * H;
+  for (const r of [rect(-RD, 0, VH - ST.RT, VH), rect(-RT, 0, VH, vB - HM)]) rails.push({ ...r, f: nF - 1, y0: yT, top: yT + RAIL });
+  return { solids, holes, rails, P, vA, vB };
 }
 
-// Deckenplatte (Rechteck i) mit optionalem Loch -> bis zu 4 Teilplatten
-export function slabPieces(i, hole) {
-  if (!hole) return [i];
-  return [
-    { x0: i.x0, x1: hole.x0, z0: i.z0, z1: i.z1 }, { x0: hole.x1, x1: i.x1, z0: i.z0, z1: i.z1 },
-    { x0: hole.x0, x1: hole.x1, z0: i.z0, z1: hole.z0 }, { x0: hole.x0, x1: hole.x1, z0: hole.z1, z1: i.z1 },
-  ].filter((p) => p.x1 - p.x0 > 0.001 && p.z1 - p.z0 > 0.001);
+// Deckenplatte (Rechteck i) minus Loecher -> Teilplatten (Gitterzellen)
+export function slabPieces(i, holes) {
+  if (!holes || !holes.length) return [i];
+  const xs = [...new Set([i.x0, i.x1, ...holes.flatMap((h) => [h.x0, h.x1]).filter((v) => v > i.x0 && v < i.x1)])].sort((a, b) => a - b);
+  const zs = [...new Set([i.z0, i.z1, ...holes.flatMap((h) => [h.z0, h.z1]).filter((v) => v > i.z0 && v < i.z1)])].sort((a, b) => a - b);
+  const out = [];
+  for (let a = 0; a < xs.length - 1; a++) for (let b = 0; b < zs.length - 1; b++) {
+    const mx = (xs[a] + xs[a + 1]) / 2, mz = (zs[b] + zs[b + 1]) / 2;
+    if (holes.some((h) => mx > h.x0 && mx < h.x1 && mz > h.z0 && mz < h.z1)) continue;
+    out.push({ x0: xs[a], x1: xs[a + 1], z0: zs[b], z1: zs[b + 1] });
+  }
+  return out;
 }

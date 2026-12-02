@@ -7,7 +7,7 @@ import { boxes, interiorSpots, mapRoot, upBoxes } from './mapdata.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { crateMats } from './props.js';
 import { phongCache } from './shader.js';
-import { ST, slabPieces, stairLayout } from './stairs.js';
+import { ST, slabPieces, stairGeom } from './stairs.js';
 
 export const FLOOR_H = 3.4, TILE_W = 12, TILE_H = 6.8;
 export const FACADE = { mats: [], neon: [], pools: [], cache: {} };
@@ -167,8 +167,9 @@ function paintBox(g, cols, k = 1) { // cols: eine Farbe oder [+x,-x,+y,-y,+z,-z]
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
 }
 
-/* Haus mit Treppenhaus: Erdgeschoss wie bisher (4 Eingänge, Kreuzflur, 4 Räume), ein Eckraum ist das Treppenhaus.
-   Darüber echte, begehbare Etagen (gleicher Grundriss, Eingänge zugemauert) – jede Etage sieht ungefähr gleich aus.
+/* Haus mit Treppenhaus im Flur: Grundriss wie im Original (Kreuzflur + 4 Räume, Gebäudegröße unverändert).
+   Einer der beiden Flurarme (Nord/Süd) ist das Treppenhaus, sein Außeneingang ist zugemauert (die anderen 3 Eingänge bleiben).
+   Darüber echte, begehbare Etagen mit gleichem Grundriss – jede Etage sieht ungefähr gleich aus.
    Obergeschoss-Kollision liegt in upBoxes (nur Spieler/Schüsse), Treppe/Decken siehe stairs.js. */
 export function buildEnterable(cx, cz, w, d, h, tex) {
   const M = interiorMats(), roofMat = lambert(0x3b3a38);
@@ -176,13 +177,11 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
   const nF = Math.max(2, Math.round(h / H)), HT = nF * H;
   const ur = mkRng(hashXZ(cx, cz) + 4242);       // eigener RNG: Obergeschosse verändern den globalen Zufall (und damit die Stadt) nicht
   const hw = w / 2, hd = d / 2, ihw = hw - T, ihd = hd - T;
-  // Treppenhaus = ein Eckraum (in jeder Etage an derselben Stelle)
-  const ssx = ur() < 0.5 ? -1 : 1, ssz = ur() < 0.5 ? -1 : 1;
-  const six0 = ssx > 0 ? cx + RD + IT : cx - ihw, six1 = ssx > 0 ? cx + ihw : cx - RD - IT;
-  const sg = { sx: ssx, sz: ssz, xm: (six0 + six1) / 2, zn: ssz > 0 ? cz + RD + IT : cz - RD - IT };
-  const lay = stairLayout(sg, nF);
+  // Treppenhaus = ein Flurarm (Nord oder Süd); ux spiegelt die Bahnen. Eigener RNG -> Stadt bleibt gleich
+  const az = ur() < 0.5 ? -1 : 1, ux = ur() < 0.5 ? -1 : 1;
+  const sg = stairGeom({ cx, cz, az, ux, RD, L: ihd - RD, nF });
   const PLASTER = 0xb3aa98, FLOORC = 0x5a4a3a, CEILC = 0x8d8a82, ROOFC = 0x3b3a38, STEPTOP = 0x9a7a52, STEPSIDE = 0x5a4630, RAILC = 0x56605e;
-  const parts = [], wallParts = [], floorParts = []; let cf = 0, mute = false, R = rnd; // cf = aktuelle Etage, R = Zufallsquelle (Erdgeschoss: globaler RNG wie bisher)
+  const parts = [], wallParts = [], floorParts = []; let cf = 0, R = rnd; // cf = aktuelle Etage, R = Zufallsquelle (Erdgeschoss: globaler RNG wie bisher)
   const Rr = (a, b) => a + (b - a) * R();
   const segMat = (len, ht) => facadeMat(tex, Math.max(0.05, len / TILE_W), ht / TILE_H, 0, 0);
   const solid = (x0, x1, z0, z1, y0, y1, mat, collide = true) => { // Erdgeschoss-Wand (eigenes Mesh)
@@ -191,13 +190,13 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
     m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); mapRoot.add(m);
     if (collide) boxes.push({ x0, x1, z0, z1, top: y1, y0 });
   };
-  // Box fürs verschmolzene Innen-Mesh; c = Kollision {top, y0, walk} oder null (y0 > 0 -> upBoxes, sonst boxes)
+  // Box fürs verschmolzene Innen-Mesh; c = Kollision {top, y0, walk, up} oder null (up bzw. y0 > 0 -> upBoxes, sonst boxes)
   const ubox = (x0, x1, yb, yt, z0, z1, cols, c) => {
     if (x1 - x0 < 0.001 || z1 - z0 < 0.001 || yt - yb < 0.001) return;
     const g = new THREE.BoxGeometry(x1 - x0, yt - yb, z1 - z0); g.translate((x0 + x1) / 2, (yb + yt) / 2, (z0 + z1) / 2);
     if (cols === 'wall') { scaleUV(g, x1 - x0, yt - yb, z1 - z0, 2.5); wallParts.push(g); }   // Putz-Textur
     else { paintBox(g, cols, 0.94 + (hashXZ(x0 * 3.1 + yb, z0 * 2.3 + x1) % 100) / 1000); parts.push(g); }
-    if (c) (c.y0 > 0 ? upBoxes : boxes).push({ x0, x1, z0, z1, top: c.top, y0: c.y0, walk: !!c.walk });
+    if (c) ((c.up ?? c.y0 > 0) ? upBoxes : boxes).push({ x0, x1, z0, z1, top: c.top, y0: c.y0, walk: !!c.walk });
   };
   const fplane = (p, y) => { // Parkett-Textur auf der Deckenoberseite
     const w = p.x1 - p.x0, dd = p.z1 - p.z0, g = new THREE.PlaneGeometry(w, dd); g.rotateX(-Math.PI / 2); g.translate((p.x0 + p.x1) / 2, y, (p.z0 + p.z1) / 2);
@@ -217,8 +216,8 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
     put(xa, xb, za, gc - gw / 2, 0, top); put(xa, xb, gc + gw / 2, zb, 0, top); put(xa, xb, gc - gw / 2, gc + gw / 2, DOORH, top);
   };
   // Außenwände Erdgeschoss – je Seite ein Eingang (4 Eingänge)
-  wallX(ext, cx - hw, cx + hw, cz - hd, cz - hd + T, cx, DOORW, H);
-  wallX(ext, cx - hw, cx + hw, cz + hd - T, cz + hd, cx, DOORW, H);
+  wallX(ext, cx - hw, cx + hw, cz - hd, cz - hd + T, az < 0 ? null : cx, DOORW, H);   // Treppenarm: Eingang zugemauert
+  wallX(ext, cx - hw, cx + hw, cz + hd - T, cz + hd, az > 0 ? null : cx, DOORW, H);
   wallZ(ext, cx - hw, cx - hw + T, cz - hd + T, cz + hd - T, cz, DOORW, H);
   wallZ(ext, cx + hw - T, cx + hw, cz - hd + T, cz + hd - T, cz, DOORW, H);
   // Außenwände Obergeschosse: je Seite eine hohe, geschlossene Wand (Fenster-Optik wie bisher)
@@ -235,7 +234,6 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
   // Möbel (Etage cf). Erdgeschoss: eigene Meshes wie bisher; Obergeschoss: Boxen im verschmolzenen Mesh
   const colorOf = (m) => (Array.isArray(m) ? 0x6b5a3c : m.color.getHex());
   const furn = (sx, sy, sz, m, x, y, z, collide, topH, y0 = 0) => {
-    if (mute) return; // Treppenraum: Zufall wird verbraucht (Stadt bleibt gleich), Möbel entfallen
     if (cf === 0) {
       const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); b.position.set(x, y, z); mapRoot.add(b);
       if (collide) boxes.push({ x0: x - sx / 2, x1: x + sx / 2, z0: z - sz / 2, z1: z + sz / 2, top: topH, y0 });
@@ -255,19 +253,19 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
     furn(sx, hgt, sz, m, x, hgt / 2, z, true, hgt);
     if (hgt > 1.4) { const dk = sx > sz; furn(dk ? 0.02 : sx + 0.02, hgt - 0.2, dk ? sz + 0.02 : 0.02, M.woodDark, x, hgt / 2, z, false); }
   };
-  // Grundriss einer Etage: Kreuzflur + vier Räume (ein Raum = Treppenhaus)
+  // Grundriss einer Etage: Kreuzflur + vier Räume (wie im Original)
   const plan = (f) => {
     cf = f; R = f === 0 ? rnd : ur;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const isStair = sx === ssx && sz === ssz; mute = isStair;
+      const stairSide = sz === az; // Raum grenzt an den Treppenarm: keine Tür dorthin (Zufall wird trotzdem verbraucht)
       // Raumwände (Tür zum Flur; zweite Tür zufällig)
       const xa = sx > 0 ? cx + RD : cx - ihw, xb = sx > 0 ? cx + ihw : cx - RD;
       const za = sz > 0 ? cz + RD : cz - ihd, zb = sz > 0 ? cz + ihd : cz - RD;
       const wz = sz > 0 ? [cz + RD, cz + RD + IT] : [cz - RD - IT, cz - RD];   // Wand zum E-W-Flur
       const wx = sx > 0 ? [cx + RD, cx + RD + IT] : [cx - RD - IT, cx - RD];   // Wand zum N-S-Flur
-      wallX(iwall, xa, xb, wz[0], wz[1], isStair ? sg.xm : (xa + xb) / 2 + sx * 0.4, 1.3, IH);   // Treppenraum: Tür genau vor dem Gehweg (Bahn C)
+      wallX(iwall, xa, xb, wz[0], wz[1], (xa + xb) / 2 + sx * 0.4, 1.3, IH);
       const gz = R() < 0.5 ? (za + zb) / 2 - sz * 0.4 : null;
-      wallZ(iwall, wx[0], wx[1], za, zb, isStair ? null : gz, 1.3, IH);
+      wallZ(iwall, wx[0], wx[1], za, zb, stairSide ? null : gz, 1.3, IH);
       // Raumgrenzen (innen)
       const rx0 = Math.min(xa, xb) + (sx > 0 ? IT + 0.1 : 0.1), rx1 = Math.max(xa, xb) - (sx > 0 ? 0.1 : IT + 0.1);
       const rz0 = Math.min(za, zb) + (sz > 0 ? IT + 0.1 : 0.1), rz1 = Math.max(za, zb) - (sz > 0 ? 0.1 : IT + 0.1);
@@ -290,21 +288,20 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
       // Papiere am Boden
       for (let i = 0; i < 3; i++) furn(Rr(0.2, 0.4), 0.01, Rr(0.15, 0.3), M.paper, midx + Rr(-2, 2), 0.045, midz + Rr(-2, 2), false);
     }
-    mute = false;
-    // Flurobjekte
-    if (R() < 0.7) chair(cx + Rr(-0.4, 0.4), cz - hd + T + 1.6, true);
-    if (R() < 0.6) cabinet(cx + RD - 0.3, cz + hd - T - 0.4, 0.5, 0.6, 1.0, f === 0 ? lambert(0x6b5a3c) : M.wood);
+    // Flurobjekte (nicht im Treppenarm; Zufall wird trotzdem verbraucht)
+    if (R() < 0.7) { const px = cx + Rr(-0.4, 0.4); if (az > 0) chair(px, cz - hd + T + 1.6, true); else R(); }
+    if (R() < 0.6) { if (az < 0) cabinet(cx + RD - 0.3, cz + hd - T - 0.4, 0.5, 0.6, 1.0, f === 0 ? lambert(0x6b5a3c) : M.wood); }
   };
   plan(0);
   for (let f = 1; f < nF; f++) plan(f);
-  // Treppen (Etage f -> f+1), Geländer am Deckenloch
-  for (const s of lay.steps) ubox(s.x0, s.x1, s.y0, s.top, s.z0, s.z1, [STEPSIDE, STEPSIDE, STEPTOP, STEPSIDE, STEPSIDE, STEPSIDE], { top: s.top, y0: s.y0, walk: true });
-  for (const r of lay.rails) ubox(r.x0, r.x1, r.y0, r.top, r.z0, r.z1, RAILC, { top: r.top, y0: r.y0 });
+  // Treppen (Etage f -> f+1): Platten mit Holz-Trittflächen; Erdgeschoss-Lauf kollidiert auch mit Zombies (boxes), höhere Läufe nur mit Spieler/Schüssen
+  for (const t of sg.solids) ubox(t.x0, t.x1, t.y0, t.top, t.z0, t.z1, [STEPSIDE, STEPSIDE, STEPTOP, STEPSIDE, STEPSIDE, STEPSIDE], { top: t.top, y0: t.y0, walk: true, up: t.f > 0 });
+  for (const r of sg.rails) ubox(r.x0, r.x1, r.y0, r.top, r.z0, r.z1, RAILC, { top: r.top, y0: r.y0, up: true });
   // Geschossdecken (mit Treppenloch) + Dach
   const ix = { x0: cx - ihw, x1: cx + ihw, z0: cz - ihd, z1: cz + ihd };
   for (let f = 1; f <= nF; f++) {
     const y = f * H, roof = f === nF;
-    for (const p of slabPieces(ix, roof ? null : lay.holes[f])) {
+    for (const p of slabPieces(ix, roof ? null : sg.holes[f])) {
       ubox(p.x0, p.x1, y - ST.SLAB, roof ? y : y - 0.01, p.z0, p.z1, [CEILC, CEILC, roof ? ROOFC : FLOORC, CEILC, CEILC, CEILC], { top: y, y0: y - ST.SLAB, walk: !roof });
       if (!roof) fplane(p, y);
     }
@@ -314,8 +311,9 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
   if (floorParts.length) mapRoot.add(new THREE.Mesh(mergeGeometries(floorParts, false), M.floorUp));
   { const cr = mkRng(hashXZ(cx, cz) + 77); // Vordaecher mit Neon-Reklame (eigener RNG)
     const doors = [[cx, cz - hd, 0, -1], [cx, cz + hd, 0, 1], [cx - hw, cz, -1, 0], [cx + hw, cz, 1, 0]];
-    doors.forEach(([px, pz, ax, az]) => { if (cr() < 0.5) addCanopy(px, pz, ax, az, (cr() * 99) | 0); });
-    const fr = mkRng(hashXZ(cx, cz) + 123); doors.forEach(([px, pz, ax, az]) => { if (fr() < 0.35) addFenceLine(px, pz, ax, az, fr); }); } // Absperrgitter vor manchen Eingängen
+    const closed = (dz) => dz === az; // zugemauerter Eingang
+    doors.forEach(([px, pz, ax, dz]) => { if (cr() < 0.5) { const k = (cr() * 99) | 0; if (!closed(dz)) addCanopy(px, pz, ax, dz, k); } });
+    const fr = mkRng(hashXZ(cx, cz) + 123); doors.forEach(([px, pz, ax, dz]) => { if (fr() < 0.35) { if (!closed(dz)) addFenceLine(px, pz, ax, dz, fr); else { fr(); fr(); fr(); } } }); } // Absperrgitter vor manchen Eingängen
   interiorSpots.push({ x: cx, z: cz });
   if (rnd() < 0.5) interiorSpots.push({ x: cx + (rnd() < 0.5 ? -1 : 1) * 3.2, z: cz + 0.0 });
   if (rnd() < 0.5) { const a = new THREE.Mesh(new THREE.BoxGeometry(w * .3, 2, d * .3), roofMat); a.position.set(cx + rr(-w / 4, w / 4), h + 1, cz + rr(-d / 4, d / 4)); mapRoot.add(a); }
