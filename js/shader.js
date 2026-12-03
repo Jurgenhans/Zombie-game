@@ -13,7 +13,7 @@ export const SHADERS = {
 export const phongCache = new Map();
 export function phongOf(m) {
   let p = phongCache.get(m);
-  if (!p) { p = new THREE.MeshPhongMaterial({ color: m.color, map: m.map, alphaTest: m.alphaTest, vertexColors: m.vertexColors, side: m.side, transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite, polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits, emissive: m.emissive, emissiveMap: m.emissiveMap }); p.userData.orig = m; phongCache.set(m, p); }
+  if (!p) { p = new THREE.MeshPhongMaterial({ color: m.color, map: m.map, alphaMap: m.alphaMap, alphaTest: m.alphaTest, vertexColors: m.vertexColors, side: m.side, transparent: m.transparent, opacity: m.opacity, depthWrite: m.depthWrite, polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits, emissive: m.emissive, emissiveMap: m.emissiveMap }); p.userData.orig = m; phongCache.set(m, p); }
   return p;
 }
 export function applyShaderTo(root) {

@@ -66,7 +66,7 @@ export function facadeTexture(base, lit, variant = 0) {
       g.fillRect(q.x, q.y, q.w, q.h);
       if (!isLit && k >= 0.28) { g.fillStyle = 'rgba(190,215,235,.14)'; g.beginPath(); g.moveTo(q.x, q.y + q.h); g.lineTo(q.x + q.w * .5, q.y); g.lineTo(q.x + q.w * .78, q.y); g.lineTo(q.x + q.w * .28, q.y + q.h); g.fill(); }  // Spiegelung
       if (isLit) { g.fillStyle = 'rgba(90,50,20,.55)'; g.fillRect(q.x, q.y, q.w * .2, q.h); g.fillRect(q.x + q.w * .8, q.y, q.w * .2, q.h); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(q.x + q.w * .3, q.y + q.h * .5, q.w * .4, q.h * .5); } // Vorhang + Moebel
-      else if (k > 0.45 && k < 0.6) { g.fillStyle = 'rgba(120,100,80,.55)'; g.fillRect(q.x, q.y, q.w, q.h * rg(0.3, 0.7)); }                                           // Rollo
+      else if (k > 0.45 && k < 0.6) { g.fillStyle = 'rgba(120,100,80,.55)'; g.fillRect(q.x, q.y, q.w, q.h * (q.roll = rg(0.3, 0.7))); }                                           // Rollo
       g.fillStyle = isLit ? '#5a3f22' : '#d8d6cf'; g.fillRect(q.x + q.w / 2 - 2.5, q.y, 5, q.h); g.fillRect(q.x, q.y + q.h * .4, q.w, 5);     // Fensterkreuz
       g.strokeStyle = isLit ? '#5a3f22' : '#d8d6cf'; g.lineWidth = 3; g.strokeRect(q.x + 1.5, q.y + 1.5, q.w - 3, q.h - 3);
       if (!isLit && k > 0.85) { g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(q.x + 4, q.y + 4); g.lineTo(q.x + q.w * .6, q.y + q.h * .55); g.lineTo(q.x + q.w - 6, q.y + 6); g.moveTo(q.x + q.w * .6, q.y + q.h * .55); g.lineTo(q.x + q.w * .45, q.y + q.h - 4); g.stroke(); g.fillStyle = '#06080b'; g.beginPath(); g.moveTo(q.x + q.w * .45, q.y + 4); g.lineTo(q.x + q.w * .75, q.y + 4); g.lineTo(q.x + q.w * .6, q.y + q.h * .5); g.fill(); } // zerbrochen
@@ -88,13 +88,38 @@ export function facadeTexture(base, lit, variant = 0) {
     g.fillStyle = '#000'; g.fillRect((q.x + q.w / 2 - 2.5) * es, q.y * es, 5 * es, q.h * es); g.fillRect(q.x * es, (q.y + q.h * .4) * es, q.w * es, 5 * es);
   }, true);
   map.anisotropy = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4;
-  return (FACADE.cache[key] = { map, em });
+  return (FACADE.cache[key] = { map, em, wins, kinds, litIdx });
 }
 // Fassadenmaterial (Lambert + Emissive-Map fuer das beleuchtete Fenster, nachts an)
 export function facadeMat(F, rx, ry, ox, oy) {
   const t = F.map.clone(), e = F.em.clone();
   for (const x of [t, e]) { x.repeat.set(rx, ry); x.offset.set(ox || 0, oy || 0); x.needsUpdate = true; }
   const m = new THREE.MeshLambertMaterial({ map: t, emissiveMap: e, emissive: settings.night ? 0xffffff : 0x000000 });
+  FACADE.mats.push(m); return m;
+}
+// Fenster-Maske (nur begehbare Häuser): Glasflächen durchsichtig, Rahmen/Kreuz/Bretter/Rollo/beleuchtetes Fenster bleiben undurchsichtig. Halbe Auflösung, pro Fassade gecacht
+export function facadeAlpha(F) {
+  if (F.alpha) return F.alpha;
+  const s = 0.5, W = Math.round(TILE_W * 88 * s), H = Math.round(TILE_H * 88 * s);
+  return (F.alpha = canvasTex(W, H, (g) => {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    (F.wins || []).forEach((q, i) => {
+      if (i === F.litIdx) return;                                           // beleuchtetes Fenster bleibt zu (Nachtlicht)
+      const k = F.kinds[i];
+      g.fillStyle = '#000'; g.fillRect(q.x * s, q.y * s, q.w * s, q.h * s);   // Glas = Loch
+      g.fillStyle = '#fff';
+      if (k > 0.7 && k <= 0.85) { for (let b = 0; b < 4; b++) g.fillRect((q.x - 3) * s, (q.y + b * q.h / 4 + 3) * s, (q.w + 6) * s, (q.h / 4 - 6) * s); } // Bretter, Schlitze dazwischen
+      else if (k > 0.45 && k < 0.6) g.fillRect(q.x * s, q.y * s, q.w * s, q.h * (q.roll || 0.5) * s);                                                // Rollo
+      g.fillRect((q.x + q.w / 2 - 2.5) * s, q.y * s, 5 * s, q.h * s); g.fillRect(q.x * s, (q.y + q.h * .4) * s, q.w * s, 5 * s);                    // Fensterkreuz
+      g.strokeStyle = '#fff'; g.lineWidth = 3 * s; g.strokeRect((q.x + 1.5) * s, (q.y + 1.5) * s, (q.w - 3) * s, (q.h - 3) * s);                    // Rahmen
+    });
+  }, true));
+}
+// Fassadenmaterial mit durchsichtigen Fenstern (alphaTest). flip: Gegenseite der Wand (u gespiegelt), damit die Loecher innen und aussen deckungsgleich sind
+export function facadeMatSee(F, rx, ry, ox, oy, flip) {
+  const t = F.map.clone(), e = F.em.clone(), a = facadeAlpha(F).clone();
+  for (const x of [t, e, a]) { x.repeat.set(flip ? -rx : rx, ry); x.offset.set(flip ? rx + (ox || 0) : (ox || 0), oy || 0); x.needsUpdate = true; }
+  const m = new THREE.MeshLambertMaterial({ map: t, emissiveMap: e, emissive: settings.night ? 0xffffff : 0x000000, alphaMap: a, alphaTest: 0.5 });
   FACADE.mats.push(m); return m;
 }
 export function applyFacadeNight(n) {
@@ -183,10 +208,16 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
   const PLASTER = 0xb3aa98, FLOORC = 0x5a4a3a, CEILC = 0x8d8a82, ROOFC = 0x3b3a38, STEPTOP = 0x9a7a52, STEPSIDE = 0x5a4630, RAILC = 0x56605e;
   const parts = [], wallParts = [], floorParts = []; let cf = 0, R = rnd; // cf = aktuelle Etage, R = Zufallsquelle (Erdgeschoss: globaler RNG wie bisher)
   const Rr = (a, b) => a + (b - a) * R();
-  const segMat = (len, ht) => facadeMat(tex, Math.max(0.05, len / TILE_W), ht / TILE_H, 0, 0);
+  // Aussenwand-Materialien: Aussenseite + gespiegelte Innenseite mit Fenster-Loechern (Boxflaechen: +x,-x,+y,-y,+z,-z)
+  const outerFace = (x0, x1, z0, z1) => (x1 - x0 >= z1 - z0 ? ((z0 + z1) / 2 < cz ? 5 : 4) : ((x0 + x1) / 2 < cx ? 1 : 0));
+  const seeMats = (x0, x1, z0, z1, ht, oy, top) => {
+    const rx = Math.max(0.05, Math.max(x1 - x0, z1 - z0) / TILE_W), ry = ht / TILE_H, out = outerFace(x0, x1, z0, z1);
+    const mo = facadeMatSee(tex, rx, ry, 0, oy, false), mi = facadeMatSee(tex, rx, ry, 0, oy, true), a = [mo, mo, top || mo, mo, mo, mo];
+    a[out] = mo; a[out ^ 1] = mi; return a;
+  };
   const solid = (x0, x1, z0, z1, y0, y1, mat, collide = true) => { // Erdgeschoss-Wand (eigenes Mesh)
     if (x1 - x0 < 0.001 || z1 - z0 < 0.001) return;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat === 'facade' ? segMat(Math.max(x1 - x0, z1 - z0), y1 - y0) : mat);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat === 'facade' ? seeMats(x0, x1, z0, z1, y1 - y0, 0) : mat);
     m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); mapRoot.add(m);
     if (collide) boxes.push({ x0, x1, z0, z1, top: y1, y0 });
   };
@@ -223,8 +254,7 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
   // Außenwände Obergeschosse: je Seite eine hohe, geschlossene Wand (Fenster-Optik wie bisher)
   const hu = HT - H;
   const shell = (x0, x1, z0, z1) => {
-    const m = facadeMat(tex, Math.max(x1 - x0, z1 - z0) / TILE_W, hu / TILE_H, 0, H / TILE_H);
-    const s = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, hu, z1 - z0), [m, m, roofMat, m, m, m]); s.position.set((x0 + x1) / 2, H + hu / 2, (z0 + z1) / 2); mapRoot.add(s);
+    const s = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, hu, z1 - z0), seeMats(x0, x1, z0, z1, hu, H / TILE_H, roofMat)); s.position.set((x0 + x1) / 2, H + hu / 2, (z0 + z1) / 2); mapRoot.add(s);
     upBoxes.push({ x0, x1, z0, z1, top: HT, y0: H, walk: false });
   };
   shell(cx - hw, cx + hw, cz - hd, cz - hd + T); shell(cx - hw, cx + hw, cz + hd - T, cz + hd);
