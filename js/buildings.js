@@ -209,6 +209,9 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
   const parts = [], wallParts = [], floorParts = []; let cf = 0, R = rnd; // cf = aktuelle Etage, R = Zufallsquelle (Erdgeschoss: globaler RNG wie bisher)
   const Rr = (a, b) => a + (b - a) * R();
   // Aussenwand-Materialien: Aussenseite + gespiegelte Innenseite mit Fenster-Loechern (Boxflaechen: +x,-x,+y,-y,+z,-z)
+  // Fensterlage fuer Schuesse durch das Glas (siehe physics.inWindow); yb = Texturunterkante (Welt), oy = Textur-y-Versatz in m
+  const openWin = (tex.wins || []).map((q, i) => { const k = tex.kinds[i]; return i !== tex.litIdx && !(k > 0.7 && k <= 0.85) && !(k > 0.45 && k < 0.6); }); // zu bleiben: beleuchtet, vernagelt, Rollo
+  const winData = (x0, x1, z0, z1, yb, oy) => { const o = outerFace(x0, x1, z0, z1), ax = x1 - x0 >= z1 - z0; return { axis: ax ? 'x' : 'z', far: ax ? o === 5 : o === 0, yb, oy, open: openWin }; };
   const outerFace = (x0, x1, z0, z1) => (x1 - x0 >= z1 - z0 ? ((z0 + z1) / 2 < cz ? 5 : 4) : ((x0 + x1) / 2 < cx ? 1 : 0));
   const seeMats = (x0, x1, z0, z1, ht, oy, top) => {
     const rx = Math.max(0.05, Math.max(x1 - x0, z1 - z0) / TILE_W), ry = ht / TILE_H, out = outerFace(x0, x1, z0, z1);
@@ -219,7 +222,7 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
     if (x1 - x0 < 0.001 || z1 - z0 < 0.001) return;
     const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat === 'facade' ? seeMats(x0, x1, z0, z1, y1 - y0, 0) : mat);
     m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); mapRoot.add(m);
-    if (collide) boxes.push({ x0, x1, z0, z1, top: y1, y0 });
+    if (collide) boxes.push({ x0, x1, z0, z1, top: y1, y0, win: mat === 'facade' ? winData(x0, x1, z0, z1, y0, 0) : undefined });
   };
   // Box fürs verschmolzene Innen-Mesh; c = Kollision {top, y0, walk, up} oder null (up bzw. y0 > 0 -> upBoxes, sonst boxes)
   const ubox = (x0, x1, yb, yt, z0, z1, cols, c) => {
@@ -255,7 +258,7 @@ export function buildEnterable(cx, cz, w, d, h, tex) {
   const hu = HT - H;
   const shell = (x0, x1, z0, z1) => {
     const s = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, hu, z1 - z0), seeMats(x0, x1, z0, z1, hu, H / TILE_H, roofMat)); s.position.set((x0 + x1) / 2, H + hu / 2, (z0 + z1) / 2); mapRoot.add(s);
-    upBoxes.push({ x0, x1, z0, z1, top: HT, y0: H, walk: false });
+    upBoxes.push({ x0, x1, z0, z1, top: HT, y0: H, walk: false, win: winData(x0, x1, z0, z1, H, H) });
   };
   shell(cx - hw, cx + hw, cz - hd, cz - hd + T); shell(cx - hw, cx + hw, cz + hd - T, cz + hd);
   shell(cx - hw, cx - hw + T, cz - hd + T, cz + hd - T); shell(cx + hw - T, cx + hw, cz - hd + T, cz + hd - T);

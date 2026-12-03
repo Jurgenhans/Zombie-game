@@ -153,8 +153,8 @@ export function buildCity() {
   }
   { // alles auf den Blöcken (Häuser, Bäume, Kisten) auf die Platte setzen
     const lift = new THREE.Group(); lift.position.y = CH; lift.add(...mapRoot.children.slice(liftN)); mapRoot.add(lift);
-    for (let k = liftB; k < boxes.length; k++) { const b = boxes[k]; b.top += CH; if (b.y0) b.y0 += CH; }
-    for (let k = liftU; k < upBoxes.length; k++) { const b = upBoxes[k]; b.top += CH; b.y0 += CH; }
+    for (let k = liftB; k < boxes.length; k++) { const b = boxes[k]; b.top += CH; if (b.y0) b.y0 += CH; if (b.win) b.win.yb += CH; }
+    for (let k = liftU; k < upBoxes.length; k++) { const b = upBoxes[k]; b.top += CH; b.y0 += CH; if (b.win) b.win.yb += CH; }
   }
   // Außenrand: ein paar Ruinen & Bäume
   for (let i = 0; i < MAP.ring; i++) {

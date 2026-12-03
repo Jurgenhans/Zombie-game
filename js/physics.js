@@ -36,6 +36,17 @@ export function supportY(x, z, feetY, r, stepH) {
   return y;
 }
 export const _o = new THREE.Vector3();
+// Fensterloecher in Aussenwaenden (b.win, gesetzt in buildings.js): Strahlen (Schuesse, Auto-Zielen) gehen durch das Glas.
+// Fassadenkachel 12 x 6,8 m, 2 Reihen a 4 Fenster (1,4 x 1,4 m): x = 0,8 + 3c, y = 0,9 / 4,3 -> gleiche Lage wie in facadeTexture
+export function inWindow(b, x, y, z) {
+  const w = b.win; if (!w) return false;
+  const s = w.axis === 'x' ? (w.far ? b.x1 - x : x - b.x0) : (w.far ? b.z1 - z : z - b.z0);   // Abstand vom linken Rand der Aussenseite (wie die Textur-u-Richtung)
+  const tx = ((s % 12) + 12) % 12, ty = ((((y - w.yb) + w.oy) % 6.8) + 6.8) % 6.8;
+  const c = Math.floor((tx - 0.8) / 3), fx = tx - 0.8 - 3 * c;
+  if (c < 0 || c > 3 || fx < 0.04 || fx > 1.36) return false;
+  const f = ty > 0.94 && ty < 2.26 ? 0 : ty > 4.34 && ty < 5.66 ? 1 : -1;
+  return f >= 0 && !!w.open[f * 4 + c];
+}
 export function rayBox(o, d, b, maxT) { // -> {t, nx, nz} | null
   let t0 = 0, t1 = maxT, nx = 0, nz = 0, ny = 0;
   const axes = [[o.x, d.x, b.x0, b.x1, 0], [o.y, d.y, b.y0 || 0, b.top, 1], [o.z, d.z, b.z0, b.z1, 2]];
@@ -47,6 +58,7 @@ export function rayBox(o, d, b, maxT) { // -> {t, nx, nz} | null
     t1 = Math.min(t1, tb);
     if (t0 > t1) return null;
   }
+  if (b.win && t0 > 0 && inWindow(b, o.x + d.x * t0, o.y + d.y * t0, o.z + d.z * t0)) return null; // Treffer im Fensterglas -> Wand ignorieren
   return { t: t0, nx, ny, nz };
 }
 export function raySphere(o, d, c, r) {
